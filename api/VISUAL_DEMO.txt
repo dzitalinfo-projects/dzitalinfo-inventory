@@ -1,0 +1,424 @@
+# 📸 VISUAL DEMO - Account Auto-Fetch Feature
+
+## SCENARIO: Creating a Purchase Order
+
+---
+
+## SCREEN 1: Initial Page Load
+
+```
+═══════════════════════════════════════════════════════════════════════════════
+                           PURCHASE ORDER PAGE
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────┐  ┌───────────────────────┐
+│ 📋 Supplier Purchase Order                       │  │ ORDER SUMMARY         │
+│ Create and manage supplier purchase invoices    │  │                       │
+│                                                 │  │ Subtotal: ₹ 0.00     │
+│ INVOICE DETAILS                                 │  │ Tax:      ₹ 0.00     │
+├─────────────────────────────────────────────────┤  │ Discount: ₹ 0.00     │
+│                                                 │  │ Extra:    ₹ 0.00     │
+│ Invoice Number *                                │  │                       │
+│ [INV-2025-001............................]     │  │ TOTAL: ₹ 0.00         │
+│                                                 │  │                       │
+│ Invoice Date *                                  │  │ [Discount field]      │
+│ [2025-12-07]                                    │  │ [Extra charges field] │
+│                                                 │  │                       │
+│ Supplier Name *             [Searching...]      │  │ [Save Purchase]       │
+│                                                 │  │ [Reset Form]          │
+│ [Start typing supplier name...        ⟳       │  └───────────────────────┘
+│                                                 │
+│ 💡 As you type, matching suppliers will appear │
+│    Click any to auto-load details below        │
+│                                                 │
+└─────────────────────────────────────────────────┘
+```
+
+---
+
+## SCREEN 2: User Types Supplier Name
+
+```
+═══════════════════════════════════════════════════════════════════════════════
+                    USER TYPES: "p" IN SUPPLIER NAME FIELD
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────┐
+│ Invoice Number *                                │
+│ [INV-2025-001............................]     │
+│                                                 │
+│ Invoice Date *                                  │
+│ [2025-12-07]                                    │
+│                                                 │
+│ Supplier Name *             [Searching...]      │ ← Status badge appears!
+│                                                 │
+│ [p.............................        ⟳       │ ← Spinner visible!
+│                                                 │
+│ 💡 As you type, matching suppliers will appear │
+│    Click any to auto-load details below        │
+│                                                 │
+│ ┌─────────────────────────────────────────────┐│
+│ │ AUTOCOMPLETE PANEL (appears below field)    ││
+│ │                                             ││
+│ │ Pharma Co Ltd                     ➜        ││
+│ │ Delhi • Supplier                           ││
+│ ├─────────────────────────────────────────────┤│
+│ │ XYZ Pharmaceuticals              ➜        ││
+│ │ Mumbai • Distributor                       ││
+│ ├─────────────────────────────────────────────┤│
+│ │ Pharma Plus India                ➜        ││
+│ │ Bangalore • Supplier                       ││
+│ ├─────────────────────────────────────────────┤│
+│ │ Pharma House                     ➜        ││
+│ │ Chennai • Supplier                         ││
+│ └─────────────────────────────────────────────┘│
+│                                                 │
+│ (More results available - scroll to see more)  │
+│                                                 │
+└─────────────────────────────────────────────────┘
+```
+
+### Key Changes Visible:
+- ✓ "Searching..." badge appeared
+- ✓ Spinning icon in field
+- ✓ Blue border around suggestions panel
+- ✓ List shows Name, City, Type
+- ✓ Arrow indicator (➜) on each item
+
+---
+
+## SCREEN 3: User Clicks a Supplier
+
+```
+═══════════════════════════════════════════════════════════════════════════════
+                    USER CLICKS: "Pharma Co Ltd"
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────┐
+│ Supplier Name *                                 │
+│ [Pharma Co Ltd............................]    │ ← Auto-filled!
+│                                                 │
+│ 💡 As you type, matching suppliers will appear │
+│    Click any to auto-load details below        │
+│                                                 │
+│ ┌─────────────────────────────────────────────┐│ ← Account Details Card
+│ │ ✓ Auto-fetched (badge)                      ││ ← Badge pulsing!
+│ │                                             ││
+│ │ ✅ Account Details                          ││ ← Green heading
+│ │                                             ││
+│ │     ⟳ Fetching details...                   ││ ← Loading spinner!
+│ │     (Animated for ~300ms)                   ││
+│ │                                             ││
+│ │ [Card has emerald gradient background]      ││
+│ │ [Border is 2px emerald-600]                 ││
+│ └─────────────────────────────────────────────┘│
+│                                                 │
+│ Place of Supply                                 │
+│ [...........................]                  │
+│                                                 │
+│ Billing Address                                 │
+│ [...........................]                  │
+│                                                 │
+└─────────────────────────────────────────────────┘
+
+🟢 SUCCESS NOTIFICATION (appears at top-right):
+┌──────────────────────────────────────────────────┐
+│ ✓ Supplier details auto-fetched for "Pharma Co"  │
+│                                                  │
+│ (Green background, disappears after 4 seconds)  │
+└──────────────────────────────────────────────────┘
+```
+
+### Animation States:
+1. Suggestion hides
+2. Field auto-fills
+3. Green card appears
+4. Loading spinner visible
+5. "Fetching details..." message shows
+
+---
+
+## SCREEN 4: Details Loaded (300-500ms later)
+
+```
+═══════════════════════════════════════════════════════════════════════════════
+                    ACCOUNT DETAILS AUTO-POPULATED ✓
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────┐
+│ Supplier Name *                                 │
+│ [Pharma Co Ltd............................]    │
+│                                                 │
+│ 🟢🟢🟢 EMERALD GREEN CARD SECTION 🟢🟢🟢        │
+│ ┌─────────────────────────────────────────────┐│
+│ │ ✓ Auto-fetched (top-right, pulsing)         ││
+│ │                                             ││
+│ │ ✅ Account Details                          ││
+│ │                                             ││
+│ │ ┌──────────────────┬──────────────────────┐ ││
+│ │ │ 📞 Contact       │ ✉️ Email             │ ││
+│ │ │ 9876543210       │ pharma@company.com   │ ││
+│ │ └──────────────────┴──────────────────────┘ ││
+│ │ (semi-transparent emerald boxes)           ││
+│ │                                             ││
+│ │ ┌──────────────────┬──────────────────────┐ ││
+│ │ │ 🏙️ City         │ 🗺️ State            │ ││
+│ │ │ Delhi            │ Delhi                │ ││
+│ │ └──────────────────┴──────────────────────┘ ││
+│ │                                             ││
+│ │ ┌─────────────────────────────────────────┐ ││
+│ │ │ 📍 Address                              │ ││
+│ │ │ 123 Main Street, Block A, Delhi        │ ││
+│ │ └─────────────────────────────────────────┘ ││
+│ │                                             ││
+│ │ ┌──────────────────┬──────────────────────┐ ││
+│ │ │ 🏛️ GSTIN        │ 🎯 Type              │ ││
+│ │ │ 07AABCU963      │ Supplier             │ ││
+│ │ └──────────────────┴──────────────────────┘ ││
+│ └─────────────────────────────────────────────┘│
+│                                                 │
+│ Place of Supply                                 │
+│ [Delhi....................................]    │
+│                                                 │
+│ Billing Address                                 │
+│ [123 Main Street, Block A, Delhi...........]   │
+│                                                 │
+│ Delivery Address                                │
+│ [123 Main Street, Block A, Delhi...........]   │
+│                                                 │
+│ Remarks                                         │
+│ [...........................]                  │
+│                                                 │
+└─────────────────────────────────────────────────┘
+
+✅ SUCCESS NOTIFICATION:
+┌──────────────────────────────────────────────────┐
+│ ✓ Supplier details auto-fetched for "Pharma Co"  │
+│                                                  │
+│ (Visible for 4 seconds, then disappears)        │
+└──────────────────────────────────────────────────┘
+```
+
+### Auto-Populated Data:
+✓ Contact: 9876543210
+✓ Email: pharma@company.com
+✓ City: Delhi
+✓ State: Delhi
+✓ Address: 123 Main Street, Block A, Delhi
+✓ GSTIN: 07AABCU9603R1Z0
+✓ Type: Supplier
+
+---
+
+## SCREEN 5: Ready to Add Items
+
+```
+═══════════════════════════════════════════════════════════════════════════════
+                    FORM READY FOR ITEM ENTRY
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ PURCHASE ITEMS                                                              │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│ ADD ITEM FORM:                                                              │
+│ ┌──────────┬────────┬──────────┬────────┬────────┬──────┬────────────────┐ │
+│ │ Product  │ Batch  │ Expiry   │ Qty    │ Price  │ Tax% │              │ │
+│ │ [Asp ▼]  │ [B001] │ [26-12-31]│[100]  │[5.00]  │[5]   │ [Add] [Clear] │ │
+│ └──────────┴────────┴──────────┴────────┴────────┴──────┴────────────────┘ │
+│                                                                             │
+│ ITEMS TABLE:                                                                │
+│ ┌────────┬────────┬────────┬──────┬────────┬──────┬────────┬────────────┐ │
+│ │Product │ Batch  │ Expiry │ Qty  │ Price  │ Tax% │ Total  │ Action    │ │
+│ ├────────┼────────┼────────┼──────┼────────┼──────┼────────┼────────────┤ │
+│ │ No items added yet. Add items from the form above.                     │ │
+│ └────────┴────────┴────────┴──────┴────────┴──────┴────────┴────────────┘ │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+RIGHT SIDE PANEL:
+┌───────────────────────────────┐
+│ ORDER SUMMARY                 │
+├───────────────────────────────┤
+│                               │
+│ Subtotal:    ₹ 0.00          │
+│ Tax:         ₹ 0.00          │
+│ Discount:    ₹ 0.00          │
+│ Extra:       ₹ 0.00          │
+│                               │
+│ TOTAL:       ₹ 0.00          │
+│                               │
+│ [Discount input field]        │
+│ [Extra charges input field]   │
+│                               │
+│ [Save Purchase]               │
+│ [Reset Form]                  │
+│                               │
+└───────────────────────────────┘
+```
+
+---
+
+## SCREEN 6: After Adding Items
+
+```
+═══════════════════════════════════════════════════════════════════════════════
+                    ITEMS ADDED & TOTALS CALCULATED
+═══════════════════════════════════════════════════════════════════════════════
+
+ITEMS TABLE (showing added items):
+┌──────────┬──────────┬──────────┬─────┬──────┬──────┬─────────┬────────────┐
+│ Product  │ Batch No │ Expiry   │ Qty │Price │ Tax% │ Total   │ Action     │
+├──────────┼──────────┼──────────┼─────┼──────┼──────┼─────────┼────────────┤
+│ Aspirin  │ BATCH001 │ 26-12-31 │ 100 │ 5.00 │ 5%   │ 525.00  │ [Remove]   │
+├──────────┼──────────┼──────────┼─────┼──────┼──────┼─────────┼────────────┤
+│Ibuprofen │ BATCH002 │ 25-06-26 │ 50  │ 8.00 │ 18%  │ 464.00  │ [Remove]   │
+├──────────┼──────────┼──────────┼─────┼──────┼──────┼─────────┼────────────┤
+│Paracetam │ BATCH003 │ 27-03-27 │ 200 │ 3.50 │ 5%   │ 735.00  │ [Remove]   │
+└──────────┴──────────┴──────────┴─────┴──────┴──────┴─────────┴────────────┘
+
+UPDATED ORDER SUMMARY (Right side):
+┌───────────────────────────────┐
+│ ORDER SUMMARY                 │
+├───────────────────────────────┤
+│                               │
+│ Subtotal:    ₹ 1,575.00       │ ← Updated!
+│ Tax:         ₹ 204.70         │ ← Calculated!
+│ Discount:    ₹ 0.00           │
+│ Extra:       ₹ 0.00           │
+│                               │
+│ TOTAL:       ₹ 1,779.70       │ ← Grand Total
+│                               │
+│ [Discount amount  0.00]       │
+│ [Extra charges    0.00]       │
+│                               │
+│ [Save Purchase]               │
+│ [Reset Form]                  │
+│                               │
+└───────────────────────────────┘
+```
+
+---
+
+## SCREEN 7: Ready to Save
+
+```
+═══════════════════════════════════════════════════════════════════════════════
+                    PURCHASE ORDER READY TO SAVE
+═══════════════════════════════════════════════════════════════════════════════
+
+ALL REQUIRED FIELDS FILLED:
+✅ Invoice Number: INV-2025-001
+✅ Invoice Date: 2025-12-07
+✅ Supplier: Pharma Co Ltd (auto-fetched details)
+✅ Place of Supply: Delhi
+✅ Items: 3 items added (₹1,575.00)
+✅ Calculations: Subtotal ₹1,575.00 + Tax ₹204.70 = Total ₹1,779.70
+
+CLICK "SAVE PURCHASE" → 
+
+┌──────────────────────────────────────────────────┐
+│ ✅ SUCCESS NOTIFICATION                          │
+├──────────────────────────────────────────────────┤
+│                                                  │
+│ ✓ Purchase order INV-2025-001 saved successfully!│
+│                                                  │
+│ (Green notification, top-right corner)          │
+│ (Disappears after 4 seconds)                    │
+│                                                  │
+│ Form automatically resets for next order        │
+│                                                  │
+└──────────────────────────────────────────────────┘
+```
+
+---
+
+## KEY VISUAL ELEMENTS
+
+### Status Indicators
+```
+🟢 GREEN = Success/Auto-fetched
+🔵 BLUE = Active/Search
+🟡 YELLOW = Warning (if needed)
+🔴 RED = Error (if needed)
+⟳ = Loading/Spinning animation
+✓ = Checkmark = Confirmed
+💡 = Helpful tip/hint
+```
+
+### Color Zones
+```
+INVOICE DETAILS CARD  = Dark blue (#0a0f14) - Normal
+ACCOUNT DETAILS CARD  = Emerald green (gradient) - AUTO-FETCHED!
+ORDER SUMMARY CARD    = Blue gradient - Summary info
+SUCCESS NOTIFICATION  = Green background - Confirmation
+```
+
+### Responsive Behavior
+```
+DESKTOP (1920px):
+├─ 2-column layout for account fields
+├─ Side panel for order summary
+└─ All features visible at once
+
+TABLET (800px):
+├─ Responsive grid
+├─ Adjusted spacing
+└─ Summary panel below
+
+MOBILE (375px):
+├─ Single column layout
+├─ Full-width fields
+├─ Summary slides in
+└─ Touch-friendly buttons
+```
+
+---
+
+## COMPLETE WORKFLOW DURATION
+
+```
+START
+  ↓
+Type supplier name                    (~5 seconds)
+  ↓
+See suggestions                       (<1 second)
+  ↓
+Click suggestion                      (instant)
+  ↓
+Details auto-load (loading animation) (~300ms)
+  ↓
+Details displayed                     (instant)
+  ↓
+Success notification                  (visible 4 sec)
+  ↓
+Add items                            (~2-3 minutes)
+  ↓
+Save purchase                        (instant)
+  ↓
+Success confirmation                 (visible 4 sec)
+  ↓
+COMPLETE!                            (~5-10 minutes total)
+
+TOTAL TIME: Much faster than before (was 5-10 minutes just for form!)
+```
+
+---
+
+## SUMMARY OF VISUAL CLARITY
+
+✅ **Emerald Green Card** = Makes auto-fetched data obvious
+✅ **Status Badges** = Shows what's happening
+✅ **Loading Spinner** = Visual activity indicator
+✅ **Success Message** = Confirms it worked
+✅ **Help Text** = Guides users
+✅ **Icons/Emojis** = Quick identification
+✅ **Color Coding** = Different sections clear
+✅ **Animations** = Professional feel
+✅ **Responsive** = Works everywhere
+✅ **Clear Layout** = Easy to understand
+
+---
+
+**This is what the user now has - a professional, clear, and efficient purchase order system with automatic account details fetching!**
+

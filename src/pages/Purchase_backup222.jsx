@@ -1,0 +1,1082 @@
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+import { useLocation } from "react-router-dom";
+
+import { API_BASE } from "../config";
+import { FiEdit, FiTrash } from "react-icons/fi";
+
+export default function Purchase() {
+  const [suppliers, setSuppliers] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [purchases, setPurchases] = useState([]);
+  const [billTypes, setBillTypes] = useState([]);
+
+  const [filteredSuppliers, setFilteredSuppliers] = useState([]);
+  const [showSupplierList, setShowSupplierList] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+
+  const [editingPurchaseId, setEditingPurchaseId] = useState(null);
+  const [editingItemIndex, setEditingItemIndex] = useState(null);
+
+  const currentUserId = localStorage.getItem('user_id');
+  const itemsListRef = React.useRef(null);
+
+  const [expandInvoice, setExpandInvoice] = useState(false);
+  const [expandAccount, setExpandAccount] = useState(false);
+  const [expandBilling, setExpandBilling] = useState(false);
+
+  // MAIN FORM
+  const [form, setForm] = useState({
+    invoice_no: "",
+    invoice_date: "",
+    supplier_id: "",
+    account_name: "",
+    payment_type: "Purchase",
+    place_of_supply: "",
+    mobile: "",
+    gstin_number: "",
+    billing_address: "",
+    delivery_address: "",
+    discount: 0,
+    extra_charges: 0,
+    adjustment_amount: 0,
+    invoice_value: 0,
+    bill_type: "",
+    remark: "",
+    customer_id: "",
+    items: [],
+  });
+
+  // NEW ROW BEING ADDED
+  const [newItem, setNewItem] = useState({
+    product_id: "",
+    product_name: "",
+    mrp: "",
+    unit_price: "",
+    hsn_code: "",
+    expiry: "",
+    batch: "",
+    unit: "",
+    discount: "",
+    tax: "",
+    purchase_price: 0,
+    cases: "",
+    pieces: "",
+    free_cases: "",
+    free_pieces: "",
+    profit: "",
+    selling_price: 0,
+    base_price: 0,
+    scheme_amt: 0,
+    profit_value: 0,
+  });
+
+  const [filteredProducts, setFilteredProducts] = useState([]);
+  const [showProductList, setShowProductList] = useState(false);
+
+  React.useEffect(() => {
+    if (itemsListRef.current) {
+      itemsListRef.current.scrollTop = itemsListRef.current.scrollHeight;
+    }
+  }, [form.items]);
+
+  // LOAD SUPPLIERS & PRODUCTS
+  useEffect(() => {
+    console.log("Fetching from API_BASE:", API_BASE);
+
+    axios
+      .get(`${API_BASE}/get_suppliers.php`)
+      .then((r) => {
+        console.log("Suppliers loaded:", r.data);
+        setSuppliers(r.data);
+      })
+      .catch((err) => {
+        console.error("Error loading suppliers:", err);
+        setSuppliers([]);
+      });
+
+    axios
+      .get(`${API_BASE}/get_products.php`)
+      .then((r) => {
+        console.log("Products loaded:", r.data);
+        setProducts(r.data);
+      })
+      .catch((err) => {
+        console.error("Error loading products:", err);
+        setProducts([]);
+      });
+
+    axios
+      .get(`${API_BASE}/get_payment_mode.php`)
+      .then((r) => {
+        console.log("Payment Mode Types loaded:", r.data);
+        const names = r.data.map((item) => item.name);
+        setBillTypes(names);
+      })
+      .catch((err) => {
+        console.error("Error loading payment mode types:", err);
+        setBillTypes([]);
+      });
+
+    loadPurchases();
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.code === "Space") {
+        e.preventDefault();
+        addNewItem();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  const fetchSupplierDetails = async (id) => {
+    if (!id) return;
+
+    try {
+      const res = await axios.get(
+        `${API_BASE}/get_supplier_details.php?id=${id}`
+      );
+
+      if (res.data.status === "success") {
+        const s = res.data.data;
+        setForm((prev) => ({
+          ...prev,
+          supplier_id: id,
+          customer_id: s.id,
+          account_name: s.account_name,
+          mobile: s.mobile,
+          gstin_number: s.gstin_number,
+          billing_address: s.billing_address,
+        }));
+      }
+    } catch (err) {
+      console.error("Fetch Supplier Error:", err);
+    }
+  };
+
+  const loadPurchases = async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/get_purchases.php`);
+      if (res.data.status === "success") {
+        setPurchases(res.data.data);
+      }
+    } catch (err) {
+      console.error("Error loading purchases:", err);
+    }
+  };
+
+  const location = useLocation();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const purchaseId = params.get("id");
+
+    if (purchaseId) {
+      editPurchase(purchaseId);
+    }
+  }, [location]);
+
+  // CHANGE ITEM FIELD
+  const changeItemField = (field, value) => {
+    const numValue = (field === "product_name" || field === "expiry" || field === "hsn_code" || field === "batch" || field === "unit") 
+      ? value 
+      : (value === "" ? "" : Number(value));
+    
+    const updatedItem = { ...newItem, [field]: numValue };
+
+    // Get current values for calculations
+    const unitPrice = field === "unit_price" ? (numValue === "" ? 0 : numValue) : (newItem.unit_price === "" ? 0 : Number(newItem.unit_price));
+    const discountPercent = field === "discount" ? (numValue === "" ? 0 : numValue) : (newItem.discount === "" ? 0 : Number(newItem.discount));
+    const taxPercent = field === "tax" ? (numValue === "" ? 0 : numValue) : (newItem.tax === "" ? 0 : Number(newItem.tax));
+    const profit = field === "profit" ? (numValue === "" ? 0 : numValue) : (newItem.profit === "" ? 0 : Number(newItem.profit));
+
+    // Calculate discount amount
+    const discountAmount = (unitPrice * discountPercent) / 100;
+    updatedItem.scheme_amt = parseFloat(discountAmount.toFixed(2));
+
+    // Calculate base price
+    const basePrice = unitPrice - discountAmount;
+    updatedItem.base_price = parseFloat(basePrice.toFixed(2));
+
+    // Auto-calculate Purchase Price
+    if (field === "unit_price" || field === "discount" || field === "tax") {
+      const afterDiscount = unitPrice - (unitPrice * discountPercent) / 100;
+      const purchasePrice = afterDiscount + (afterDiscount * taxPercent) / 100;
+      updatedItem.purchase_price = parseFloat(purchasePrice.toFixed(2));
+    }
+
+    // Auto-calculate Selling Price
+    if (field === "unit_price" || field === "discount" || field === "tax" || field === "profit") {
+      const currentPurchasePrice = updatedItem.purchase_price || Number(newItem.purchase_price);
+      const profitAmount = (currentPurchasePrice * profit) / 100;
+      const sellingPrice = currentPurchasePrice + profitAmount;
+      updatedItem.selling_price = parseFloat(sellingPrice.toFixed(2));
+      updatedItem.profit_value = parseFloat(profitAmount.toFixed(2));
+    }
+
+    setNewItem(updatedItem);
+  };
+
+  // ADD NEW ITEM
+  const addNewItem = () => {
+    if (!newItem.product_id || !newItem.unit_price || !newItem.cases) {
+      alert("Please fill required fields: Product, Unit Price, Cases");
+      return;
+    }
+
+    const updatedItems = [...form.items, newItem];
+    setForm({ ...form, items: updatedItems });
+    
+    // Reset new item form
+    setNewItem({
+      product_id: "",
+      product_name: "",
+      mrp: "",
+      unit_price: "",
+      hsn_code: "",
+      expiry: "",
+      batch: "",
+      unit: "",
+      discount: "",
+      tax: "",
+      purchase_price: 0,
+      cases: "",
+      pieces: "",
+      free_cases: "",
+      free_pieces: "",
+      profit: "",
+      selling_price: 0,
+      base_price: 0,
+      scheme_amt: 0,
+      profit_value: 0,
+    });
+
+    setShowProductList(false);
+  };
+
+  // DELETE ITEM
+  const deleteItem = (index) => {
+    const updated = [...form.items];
+    updated.splice(index, 1);
+    setForm({ ...form, items: updated });
+  };
+
+  // EDIT PURCHASE
+  const editPurchase = async (purchaseId) => {
+    try {
+      const res = await axios.get(
+        `${API_BASE}/get_purchase_details.php?id=${purchaseId}`
+      );
+
+      if (res.data.status === "success") {
+        const purchase = res.data.data;
+        setForm({
+          transaction_number: purchase.transaction_number || "",
+          invoice_no: purchase.invoice_no || "",
+          invoice_date: purchase.invoice_date || "",
+          supplier_id: purchase.supplier_id || "",
+          customer_id: purchase.customer_id || "",
+          account_name: purchase.account_name || "",
+          place_of_supply: purchase.place_of_supply || "",
+          mobile: purchase.mobile || "",
+          gstin_number: purchase.gstin_number || "",
+          billing_address: purchase.billing_address || "",
+          delivery_address: purchase.delivery_address || "",
+          discount: purchase.invoice_disc_per || 0,
+          extra_charges: purchase.invoice_additional_charges || 0,
+          adjustment_amount: purchase.adjustment_amount || 0,
+          invoice_value: purchase.invoice_value || 0,
+          bill_type: purchase.payment_mode || "",
+          payment_type: purchase.master_data === 'credit_note' ? 'Credit Note' : 'Purchase',
+          remark: purchase.remark || "",
+          items: purchase.items || [],
+        });
+
+        setEditingPurchaseId(purchaseId);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        alert("Error: " + res.data.message);
+      }
+    } catch (err) {
+      console.error("Error details:", err);
+      alert("Failed to load purchase details");
+    }
+  };
+
+  // DELETE PURCHASE
+  const deletePurchase = async (purchaseId) => {
+    if (!window.confirm("Are you sure you want to delete this purchase?")) return;
+
+    try {
+      const res = await axios.post(`${API_BASE}/delete_purchase.php`, {
+        id: purchaseId,
+      });
+      if (res.data.status === "success") {
+        alert("Purchase deleted successfully!");
+        loadPurchases();
+      } else {
+        alert("Failed to delete purchase");
+      }
+    } catch (err) {
+      console.error("Error deleting purchase:", err);
+      alert("Error deleting purchase");
+    }
+  };
+
+  // CALCULATIONS
+  const subtotal = form.items.reduce((t, i) => {
+    const cases = parseFloat(i.cases) || 0;
+    const pieces = parseFloat(i.pieces) || 0;
+    const purchasePrice = parseFloat(i.purchase_price) || 0;
+    return t + (cases * pieces * purchasePrice);
+  }, 0);
+
+  const taxAmount = form.items.reduce((t, i) => {
+    const cases = parseFloat(i.cases) || 0;
+    const pieces = parseFloat(i.pieces) || 0;
+    const unitPrice = parseFloat(i.unit_price) || 0;
+    const discount = parseFloat(i.discount) || 0;
+    const taxPercent = parseFloat(i.tax) || 0;
+    const qty = cases * pieces;
+    const effectiveUnitPrice = unitPrice * (1 - (discount / 100));
+    return t + ((qty * effectiveUnitPrice * taxPercent) / 100);
+  }, 0);
+
+  const discountAmount = (subtotal * parseFloat(form.discount || 0)) / 100;
+  const total = subtotal - discountAmount + Number(form.extra_charges);
+
+  const taxableAmount = form.items.reduce((t, i) => {
+    const unitPrice = parseFloat(i.unit_price) || 0;
+    const discount = parseFloat(i.discount) || 0;
+    const cases = parseFloat(i.cases) || 0;
+    const pieces = parseFloat(i.pieces) || 0;
+    const effectiveUnitPrice = unitPrice * (1 - discount / 100);
+    return t + (effectiveUnitPrice * cases * pieces);
+  }, 0);
+
+  // SUBMIT PURCHASE BILL
+  const handleSubmit = async () => {
+    let master_data = "purchases";
+
+    if (form.payment_type === "Credit Note") {
+      master_data = "credit_note";
+    }
+
+    if (
+      !form.invoice_no ||
+      !form.invoice_date ||
+      !form.supplier_id ||
+      form.items.length === 0
+    ) {
+      alert("Please fill all required fields and add at least one item");
+      return;
+    }
+
+    const payload = {
+      master_data: master_data,
+      invoice_no: form.invoice_no,
+      bill_date: form.invoice_date,
+      supplier_id: form.supplier_id,
+      customer_id: form.customer_id,
+      place_of_supply: form.place_of_supply,
+      invoice_tax_amt: taxAmount.toFixed(2),
+      billing_address: form.billing_address,
+      delivery_address: form.delivery_address,
+      discount: discountAmount.toFixed(2),
+      invoice_disc_per: parseFloat(form.discount) || 0,
+      extra_charges: form.extra_charges,
+      adjustment_amount: form.adjustment_amount,
+      invoice_value: form.invoice_value,
+      payment_mode: form.bill_type,
+      remark: form.remark,
+      paid_amount: total.toFixed(2),
+      invoice_taxable: taxableAmount.toFixed(2),
+      invoice_tax_amt: taxAmount.toFixed(2),
+      customer_mobile: form.mobile,
+      customer_name: form.account_name,
+      gstin_number: form.gstin_number,
+      invoice_cgst_amt: form.place_of_supply === "In State" ? (taxAmount / 2).toFixed(2) : "0",
+      invoice_sgst_amt: form.place_of_supply === "In State" ? (taxAmount / 2).toFixed(2) : "0",
+      invoice_igst_amt: form.place_of_supply === "Out State" ? taxAmount.toFixed(2) : "0",
+      updated_by_id: currentUserId,
+      items: form.items.map((i) => ({
+        product_id: i.product_id,
+        product_name: i.product_name,
+        expiry: i.expiry,
+        batch_no: i.batch || i.batch_no,
+        unit_price: i.unit_price,
+        base_price: (parseFloat(i.unit_price || 0) - ((parseFloat(i.unit_price || 0) * parseFloat(i.discount || 0)) / 100)).toFixed(2),
+        scheme_per: i.discount,
+        scheme_amt: ((parseFloat(i.unit_price || 0) * parseFloat(i.discount || 0)) / 100).toFixed(2),
+        tax: i.tax,
+        purchase_price: i.purchase_price,
+        profit_per: i.profit,
+        sale_price: i.selling_price,
+        selling_price: i.selling_price,
+        cases: i.cases,
+        pieces: i.pieces,
+        free_cases: i.free_cases,
+        free_pieces: i.free_pieces,
+        mrp: i.mrp,
+        hsn_code: i.hsn_code,
+        uom: i.unit,
+        discount: i.discount,
+        subtotal: ((parseFloat(i.cases) || 0) * (parseFloat(i.pieces) || 0) * (parseFloat(i.purchase_price) || 0)).toFixed(2),
+      })),
+    };
+
+    if (editingPurchaseId) {
+      payload.id = editingPurchaseId;
+    }
+
+    const isUpdate = editingPurchaseId ? true : false;
+    const endpoint = isUpdate ? "update_purchase.php" : "purchase.php";
+    const actionText = isUpdate ? "updated" : "saved";
+
+    console.log("Sending Payload:", payload);
+
+    try {
+      const res = await axios.post(`${API_BASE}/${endpoint}`, payload);
+      alert(`Purchase ${actionText} successfully!`);
+
+      setForm({
+        invoice_no: "",
+        invoice_date: "",
+        supplier_id: "",
+        customer_id: "",
+        account_name: "",
+        place_of_supply: "",
+        mobile: "",
+        gstin_number: "",
+        billing_address: "",
+        delivery_address: "",
+        discount: 0,
+        extra_charges: 0,
+        adjustment_amount: 0,
+        invoice_value: 0,
+        bill_type: "",
+        remark: "",
+        items: [],
+      });
+      setNewItem({
+        product_id: "",
+        product_name: "",
+        mrp: "",
+        unit_price: "",
+        hsn_code: "",
+        expiry: "",
+        batch: "",
+        unit: "",
+        discount: "",
+        tax: "",
+        purchase_price: 0,
+        cases: "",
+        pieces: "",
+        free_cases: "",
+        free_pieces: "",
+        profit: "",
+        selling_price: 0,
+        base_price: 0,
+        scheme_amt: 0,
+        profit_value: 0,
+      });
+      setEditingPurchaseId(null);
+      loadPurchases();
+    } catch (err) {
+      console.error("Save Error:", err);
+      alert(
+        `Error ${actionText} purchase: ${err.response?.data?.message || err.message}`
+      );
+    }
+  };
+
+  const handleSupplierInputChange = (e) => {
+    const value = e.target.value;
+    setForm({ ...form, account_name: value });
+    setHighlightedIndex(-1);
+
+    if (value.trim() === "") {
+      setFilteredSuppliers([]);
+      setShowSupplierList(false);
+      return;
+    }
+
+    const results = suppliers.filter((supplier) =>
+      supplier.name.toLowerCase().includes(value.toLowerCase())
+    );
+
+    setFilteredSuppliers(results);
+    setShowSupplierList(true);
+  };
+
+  const handleSupplierKeyDown = (e) => {
+    if (!showSupplierList || filteredSuppliers.length === 0) return;
+
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault();
+        setHighlightedIndex((prev) =>
+          prev < filteredSuppliers.length - 1 ? prev + 1 : prev
+        );
+        break;
+      case "ArrowUp":
+        e.preventDefault();
+        setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : -1));
+        break;
+      case "Enter":
+        e.preventDefault();
+        if (highlightedIndex >= 0) {
+          selectSupplier(filteredSuppliers[highlightedIndex]);
+        }
+        break;
+      case "Escape":
+        setShowSupplierList(false);
+        break;
+      default:
+        break;
+    }
+  };
+
+  const selectSupplier = (supplier) => {
+    fetchSupplierDetails(supplier.id);
+    setShowSupplierList(false);
+    setHighlightedIndex(-1);
+  };
+
+  // PRODUCT SEARCH FOR NEW ITEM
+  const handleProductSearch = (value) => {
+    changeItemField("product_name", value);
+
+    if (value.trim() === "") {
+      setFilteredProducts([]);
+      setShowProductList(false);
+      return;
+    }
+
+    const results = products.filter((product) =>
+      product.name.toLowerCase().includes(value.toLowerCase())
+    );
+
+    setFilteredProducts(results);
+    setShowProductList(true);
+  };
+
+  const selectProduct = (product) => {
+    setNewItem((prev) => ({
+      ...prev,
+      product_id: product.id,
+      product_name: product.name,
+      hsn_code: product.hsn_code || "",
+      tax: product.tax || 0,
+    }));
+    setShowProductList(false);
+    setFilteredProducts([]);
+  };
+
+  // ...existing code...
+  return (
+    <div className="space-y-6">
+      {/* EDIT MODE BANNER */}
+      {editingPurchaseId && (
+        <div className="p-4 bg-green-900 border border-green-700 rounded-lg flex items-center justify-between">
+          <div className="text-green-200">
+            <div className="font-semibold">🔄 EDIT MODE</div>
+            <div className="text-sm">
+              You are editing Purchase ID: {editingPurchaseId}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TOP FORM SECTION */}
+      <div className="grid grid-cols-1 md:grid-cols-7 gap-6">
+        <div>
+          <div className="relative">
+            <input
+              autoFocus
+              type="text"
+              placeholder=" "
+              className="bg-[#0a0f14] border border-slate-700 px-3 py-0.5 rounded w-full text-white focus:border-blue-500 focus:outline-none transition pt-4 pb-0.5"
+              value={form.account_name}
+              onChange={handleSupplierInputChange}
+              onKeyDown={handleSupplierKeyDown}
+              autoComplete="off"
+            />
+            <label className={`absolute left-3 transition-all duration-200 pointer-events-none font-semibold ${
+              form.account_name
+                ? "top-1 text-xs text-blue-400"
+                : "top-2.5 text-slate-400"
+            }`}>
+              Search Supplier *
+            </label>
+            {showSupplierList && filteredSuppliers.length > 0 && (
+              <div className="absolute z-50 bg-[#0b1116] border border-blue-600/50 w-full rounded mt-1 max-h-40 overflow-y-auto shadow-lg">
+                {filteredSuppliers.map((s, index) => (
+                  <div
+                    key={s.id}
+                    className={`px-3 py-2.5 text-slate-300 cursor-pointer transition ${
+                      index === highlightedIndex
+                        ? "bg-blue-600 text-white"
+                        : "hover:bg-slate-700"
+                    }`}
+                    onClick={() => selectSupplier(s)}
+                  >
+                    {s.name}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="relative">
+          <input
+            className="bg-[#0a0f14] border border-slate-700 px-3 py-0.5 rounded text-white w-full focus:border-blue-500 focus:outline-none transition pt-4 pb-0.5"
+            placeholder=" "
+            value={form.invoice_no}
+            onChange={(e) =>
+              setForm({ ...form, invoice_no: e.target.value })
+            }
+          />
+          <label className={`absolute left-3 transition-all duration-200 pointer-events-none font-semibold ${
+            form.invoice_no
+              ? "top-1 text-xs text-blue-400"
+              : "top-2.5 text-slate-400"
+          }`}>
+            Invoice No *
+          </label>
+        </div>
+
+        <div className="relative">
+          <input
+            type="date"
+            className="bg-[#0a0f14] border border-slate-700 px-3 py-0.5 rounded text-white w-full focus:border-blue-500 focus:outline-none transition pt-4 pb-0.5"
+            placeholder=" "
+            value={form.invoice_date}
+            onChange={(e) =>
+              setForm({ ...form, invoice_date: e.target.value })
+            }
+          />
+          <label className="absolute left-3 top-1 text-xs text-blue-400 transition-all duration-200 pointer-events-none font-semibold">
+            Invoice Date *
+          </label>
+        </div>
+
+        <div className="relative">
+          <select
+            className="bg-[#0a0f14] border border-slate-700 px-3 py-0.5 rounded text-white w-full appearance-none focus:border-blue-500 focus:outline-none transition pt-4 pb-0.5"
+            value={form.place_of_supply}
+            onChange={(e) =>
+              setForm({ ...form, place_of_supply: e.target.value })
+            }
+          >
+            <option value="" disabled hidden></option>
+            <option value="In State">In State</option>
+            <option value="Out State">Out State</option>
+          </select>
+          <label className={`absolute left-3 transition-all duration-200 pointer-events-none font-semibold ${
+            form.place_of_supply
+              ? "top-1 text-xs text-blue-400"
+              : "top-2.5 text-slate-400"
+          }`}>
+            Place of Supply
+          </label>
+        </div>
+
+        <div className="relative">
+          <select
+            className="bg-[#0a0f14] border border-slate-700 px-3 py-0.5 rounded text-white w-full appearance-none focus:border-blue-500 focus:outline-none transition pt-4 pb-0.5"
+            value={form.bill_type}
+            onChange={(e) =>
+              setForm({ ...form, bill_type: e.target.value })
+            }
+          >
+            <option value="" disabled hidden></option>
+            {billTypes.map((bt, index) => (
+              <option key={index} value={bt}>
+                {bt}
+              </option>
+            ))}
+          </select>
+          <label className={`absolute left-3 transition-all duration-200 pointer-events-none font-semibold ${
+            form.bill_type
+              ? "top-1 text-xs text-blue-400"
+              : "top-2.5 text-slate-400"
+          }`}>
+            Bill Type
+          </label>
+        </div>
+
+        <div className="relative">
+          <input
+            type="text"
+            className="bg-[#0a0f14] border border-slate-700 px-3 py-0.5 rounded text-white w-full focus:border-blue-500 focus:outline-none transition pt-4 pb-0.5"
+            placeholder=" "
+            value={form.remark}
+            onChange={(e) =>
+              setForm({ ...form, remark: e.target.value })
+            }
+          />
+          <label className={`absolute left-3 transition-all duration-200 pointer-events-none font-semibold ${
+            form.remark
+              ? "top-1 text-xs text-blue-400"
+              : "top-2.5 text-slate-400"
+          }`}>
+            Remark
+          </label>
+        </div>
+
+        <div className="relative">
+          <select
+            className="bg-[#0a0f14] border border-slate-700 px-3 py-0.5 rounded text-white w-full appearance-none focus:border-blue-500 focus:outline-none transition pt-4 pb-0.5"
+            value={form.payment_type}
+            onChange={e => setForm({ ...form, payment_type: e.target.value })}
+          >
+            <option value="" disabled hidden></option>
+            <option value="Purchase">Purchase</option>
+            <option value="Credit Note">Credit Note</option>
+          </select>
+          <label className={`absolute left-3 transition-all duration-200 pointer-events-none font-semibold ${
+            form.payment_type
+              ? "top-1 text-xs text-blue-400"
+              : "top-2.5 text-slate-400"
+          }`}>
+            Payment Type
+          </label>
+        </div>
+
+        <input type="hidden" value={form.billing_address || ""} />
+        <input type="hidden" value={form.mobile} />
+        <input type="hidden" value={form.gstin_number} />
+      </div>
+ <div className="p-2 border border-slate-800 bg-[#0b1116] rounded-lg overflow-x-auto">
+        {/* TABLE HEADER */}
+        <div className="grid grid-cols-14 gap-2 text-slate-400 text-sm border-b border-slate-700 pb-2 mb-2 font-semibold">
+          <div className="col-span-2">Product</div>
+          <div className="col-span-1">MRP</div>
+          <div className="col-span-1">HSN Code</div>
+          <div className="col-span-1">Exp Date</div>
+          <div className="col-span-1">Batch</div>
+          <div className="col-span-1">Unit Price</div>
+          <div className="col-span-1">Disc %</div>
+          <div className="col-span-1">Tax %</div>
+          <div className="col-span-1">Cases</div>
+          <div className="col-span-1">Pieces</div>
+          <div className="col-span-1">P. Price</div>
+          <div className="col-span-1">Qty</div>
+          <div className="col-span-1">Subtotal</div>
+        </div>
+
+        {/* EXISTING ITEMS */}
+        <div
+          ref={itemsListRef}
+          className="max-h-[340px] overflow-y-auto space-y-2"
+        >
+          {form.items.map((item, index) => {
+            const totalQty = (parseFloat(item.cases) || 0) * (parseFloat(item.pieces) || 0);
+            const subtotal = totalQty * (parseFloat(item.purchase_price) || 0);
+
+            return (
+              <div
+                key={index}
+                className="grid grid-cols-14 gap-2 text-slate-200 text-base items-center bg-[#0a0f14] p-3 rounded border border-slate-800 group relative"
+              >
+                <div className="col-span-2 truncate">
+                  <div className="font-medium text-blue-300 text-sm">{item.product_name}</div>
+                </div>
+                <div className="col-span-1 text-emerald-400 text-sm">₹{item.mrp}</div>
+                <div className="col-span-1 text-slate-400 text-sm">{item.hsn_code}</div>
+                <div className="col-span-1 text-sm">{item.expiry}</div>
+                <div className="col-span-1 text-sm">{item.batch}</div>
+                <div className="col-span-1 text-sky-400 text-sm">₹{item.unit_price}</div>
+                <div className="col-span-1 text-orange-400 text-sm">{item.discount}%</div>
+                <div className="col-span-1 text-sm">{item.tax}%</div>
+                <div className="col-span-1 text-sm">{item.cases}</div>
+                <div className="col-span-1 text-sm">{item.pieces}</div>
+                <div className="col-span-1 text-sky-400 text-sm">₹{item.purchase_price.toFixed(2)}</div>
+                <div className="col-span-1 bg-blue-900/50 px-2 py-1.5 rounded text-blue-300 text-center text-sm">{totalQty}</div>
+                <div className="col-span-1 text-green-400 text-sm">₹{subtotal.toFixed(2)}</div>
+                
+                {/* Delete button - shown on hover */}
+                <button
+                  onClick={() => deleteItem(index)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-red-400 hover:text-red-200 hover:bg-red-900/30 p-2 rounded transition opacity-0 group-hover:opacity-100"
+                >
+                  <FiTrash size={18} />
+                </button>
+              </div>
+            );
+          })}
+
+          {/* NEW ITEM FORM - ALWAYS VISIBLE */}
+          <div className="grid grid-cols-14 gap-2 bg-[#111820] p-3 rounded border border-blue-600/30 mt-4">
+            {/* Product Search */}
+            <div className="col-span-2 relative">
+              <input
+                type="text"
+                placeholder="Product"
+                value={newItem.product_name}
+                onChange={(e) => handleProductSearch(e.target.value)}
+                className="bg-[#0a0f14] border border-blue-600/50 px-3 py-2 rounded w-full text-white text-sm focus:border-blue-500 focus:outline-none"
+              />
+              {showProductList && filteredProducts.length > 0 && (
+                <div className="absolute z-50 bg-[#0b1116] border border-blue-600/50 w-full rounded mt-1 max-h-32 overflow-y-auto shadow-lg">
+                  {filteredProducts.map((product) => (
+                    <div
+                      key={product.id}
+                      onClick={() => selectProduct(product)}
+                      className="px-3 py-2 text-slate-300 cursor-pointer hover:bg-slate-700 text-sm"
+                    >
+                      {product.name}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* MRP */}
+            <div className="col-span-1">
+              <input
+                type="number"
+                step="0.01"
+                placeholder="MRP"
+                value={newItem.mrp}
+                onChange={(e) => changeItemField("mrp", e.target.value)}
+                className="bg-[#0a0f14] border border-blue-600/50 px-3 py-2 rounded w-full text-white text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {/* HSN Code */}
+            <div className="col-span-1">
+              <input
+                type="text"
+                placeholder="HSN"
+                value={newItem.hsn_code}
+                onChange={(e) => changeItemField("hsn_code", e.target.value)}
+                className="bg-[#0a0f14] border border-blue-600/50 px-3 py-2 rounded w-full text-white text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Expiry */}
+            <div className="col-span-1">
+              <input
+                type="date"
+                value={newItem.expiry}
+                onChange={(e) => changeItemField("expiry", e.target.value)}
+                className="bg-[#0a0f14] border border-blue-600/50 px-3 py-2 rounded w-full text-white text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Batch */}
+            <div className="col-span-1">
+              <input
+                type="text"
+                placeholder="Batch"
+                value={newItem.batch}
+                onChange={(e) => changeItemField("batch", e.target.value)}
+                className="bg-[#0a0f14] border border-blue-600/50 px-3 py-2 rounded w-full text-white text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Unit Price */}
+            <div className="col-span-1">
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Unit Price"
+                value={newItem.unit_price}
+                onChange={(e) => changeItemField("unit_price", e.target.value)}
+                className="bg-[#0a0f14] border border-blue-600/50 px-3 py-2 rounded w-full text-white text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Discount % */}
+            <div className="col-span-1">
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Disc %"
+                value={newItem.discount}
+                onChange={(e) => changeItemField("discount", e.target.value)}
+                className="bg-[#0a0f14] border border-blue-600/50 px-3 py-2 rounded w-full text-white text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Tax % */}
+            <div className="col-span-1">
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Tax %"
+                value={newItem.tax}
+                onChange={(e) => changeItemField("tax", e.target.value)}
+                className="bg-[#0a0f14] border border-blue-600/50 px-3 py-2 rounded w-full text-white text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Cases */}
+            <div className="col-span-1">
+              <input
+                type="number"
+                placeholder="Cases"
+                value={newItem.cases}
+                onChange={(e) => changeItemField("cases", e.target.value)}
+                className="bg-[#0a0f14] border border-blue-600/50 px-3 py-2 rounded w-full text-white text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Pieces */}
+            <div className="col-span-1">
+              <input
+                type="number"
+                placeholder="Pieces"
+                value={newItem.pieces}
+                onChange={(e) => changeItemField("pieces", e.target.value)}
+                className="bg-[#0a0f14] border border-blue-600/50 px-3 py-2 rounded w-full text-white text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Purchase Price (Read-only) */}
+            <div className="col-span-1">
+              <input
+                type="number"
+                value={newItem.purchase_price}
+                readOnly
+                className="bg-[#0a0f14] border border-slate-700 px-3 py-2 rounded w-full text-white text-sm bg-opacity-50"
+              />
+            </div>
+
+            {/* Qty (Calculated) */}
+            <div className="col-span-1 bg-blue-900/30 px-2 py-2 rounded text-blue-300 text-sm text-center font-medium">
+              {((parseFloat(newItem.cases) || 0) * (parseFloat(newItem.pieces) || 0))}
+            </div>
+
+            {/* Add Button */}
+            <div className="col-span-1">
+              <button
+                onClick={addNewItem}
+                className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-2 rounded text-sm transition"
+              >
+                Add
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+ 
+
+      {/* SUMMARY SECTION */}
+      <div className="p-2 border border-slate-800 bg-[#0b1116] rounded-lg">
+        <div className="grid grid-cols-1 md:grid-cols-6 gap-2">
+          <div className="p-4 border border-slate-800 bg-[#0a0f14] rounded-xl">
+            <div className="text-slate-400 text-sm">Taxable Amount</div>
+            <div className="text-2xl font-bold text-white mt-1">
+              ₹ {taxableAmount.toFixed(2)}
+            </div>
+          </div>
+
+          <div className="p-4 border border-slate-800 bg-[#0a0f14] rounded-xl">
+            <div className="text-slate-400 text-sm">Tax Amount</div>
+            <div className="text-2xl font-bold mt-1 text-white">
+              ₹ {taxAmount.toFixed(2)}
+            </div>
+          </div>
+
+          <div className="p-4 border border-slate-800 bg-[#0a0f14] rounded-xl">
+            <div className="text-slate-400 text-sm">Sub total</div>
+            <div className="text-2xl font-bold text-white mt-1">
+              ₹ {subtotal.toFixed(2)}
+            </div>
+          </div>
+
+          <div className="p-2 border border-slate-800 bg-[#0a0f14] rounded-xl">
+            <div className="text-xs text-slate-500">
+              Amount: ₹ {discountAmount.toFixed(2)}
+            </div>
+            <div className="relative mt-2">
+              <input
+                type="number"
+                value={form.discount}
+                onChange={(e) =>
+                  setForm({ ...form, discount: e.target.value })
+                }
+                className="bg-[#11161c] border border-slate-700 px-2 py-1 rounded text-white w-full text-xs focus:border-blue-500 focus:outline-none"
+                min="0"
+                max="100"
+              />
+              <label className="text-xs text-blue-400">Disc(%)</label>
+            </div>
+          </div>
+
+          <div className="p-4 border border-slate-800 bg-[#0a0f14] rounded-xl">
+            <div className="relative">
+              <input
+                type="number"
+                className="bg-[#11161c] border border-slate-700 px-2 py-1 rounded text-white w-full text-xs focus:border-blue-500 focus:outline-none"
+                value={form.extra_charges}
+                onChange={(e) =>
+                  setForm({ ...form, extra_charges: e.target.value })
+                }
+                min="0"
+              />
+              <label className="text-xs text-blue-400">Additional Charges</label>
+            </div>
+          </div>
+
+          <div className="p-2 border border-slate-800 bg-[#0a0f14] rounded-xl flex flex-col justify-between">
+            <div className="text-xl font-bold text-white mb-2">
+              ₹ {total.toFixed(2)}
+            </div>
+            <div className="flex gap-2">
+              {editingPurchaseId && (
+                <button
+                  onClick={() => {
+                    setEditingPurchaseId(null);
+                    setForm({
+                      invoice_no: "",
+                      invoice_date: "",
+                      supplier_id: "",
+                      customer_id: "",
+                      account_name: "",
+                      place_of_supply: "",
+                      mobile: "",
+                      gstin_number: "",
+                      billing_address: "",
+                      delivery_address: "",
+                      discount: 0,
+                      extra_charges: 0,
+                      adjustment_amount: 0,
+                      invoice_value: 0,
+                      bill_type: "",
+                      remark: "",
+                      items: [],
+                    });
+                  }}
+                  className="bg-gray-600 hover:bg-gray-700 px-3 py-1 rounded text-white text-xs font-semibold transition"
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                onClick={handleSubmit}
+                className={`${
+                  editingPurchaseId
+                    ? "bg-green-600 hover:bg-green-700"
+                    : "bg-blue-600 hover:bg-blue-700"
+                } px-3 py-1 rounded text-white text-xs font-semibold transition flex-1`}
+              >
+                {editingPurchaseId ? "Update" : "Submit Bill"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

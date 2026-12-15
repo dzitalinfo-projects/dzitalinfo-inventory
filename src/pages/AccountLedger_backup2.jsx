@@ -1,0 +1,735 @@
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+import { API_BASE } from "../config";
+import {
+  FiSearch,
+  FiBookOpen,
+  FiAlertCircle,
+  FiCheckCircle,
+  FiCalendar,
+  FiUser,
+} from "react-icons/fi";
+import { FaFileCsv, FaFileExcel, FaFilePdf, FaPrint } from "react-icons/fa";
+import { useTheme } from "../context/ThemeContext";
+
+const TAB_COLOR = "#10b981";
+
+function fmtNum(n) {
+  return parseFloat(n || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+  });
+}
+
+// ─── ALERT MODAL ──────────────────────────────────────────────────────────────
+function AlertModal({ isOpen, type, title, message, onClose, theme }) {
+  const isLight = theme === "light";
+  if (!isOpen) return null;
+  const isError = type === "error";
+  const isSuccess = type === "success";
+  const bgColor = isError ? "#fee2e2" : isSuccess ? "#dcfce7" : "#fef3c7";
+  const borderColor = isError ? "#fecaca" : isSuccess ? "#bbf7d0" : "#fcd34d";
+  const textColor = isError ? "#dc2626" : isSuccess ? "#16a34a" : "#d97706";
+  const IconComponent = isError ? FiAlertCircle : FiCheckCircle;
+  return (
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+      <div
+        className={`${isLight ? "bg-white" : "bg-[#1a1f26]"} rounded-2xl shadow-2xl border-2 w-full max-w-sm p-6`}
+        style={{ borderColor }}
+      >
+        <div className="flex items-center gap-4 mb-4">
+          <div className="p-3 rounded-full" style={{ background: bgColor }}>
+            <IconComponent size={24} style={{ color: textColor }} />
+          </div>
+          <h2
+            className="text-lg font-bold"
+            style={{ color: isLight ? "#1e293b" : "#f1f5f9" }}
+          >
+            {title}
+          </h2>
+        </div>
+        <p
+          className="mb-6 text-sm leading-relaxed"
+          style={{ color: isLight ? "#475569" : "#cbd5e1" }}
+        >
+          {message}
+        </p>
+        <div className="flex justify-end">
+          <button
+            onClick={onClose}
+            className="px-6 py-2.5 rounded-lg text-sm font-semibold text-white transition"
+            style={{ background: textColor }}
+          >
+            OK
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── MAIN COMPONENT ───────────────────────────────────────────────────────────
+export default function AccountLedger() {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+
+  const [accounts, setAccounts] = useState([]);
+  const [selectedAccount, setSelectedAccount] = useState("");
+  const [fromDate, setFromDate] = useState(
+    () => new Date().toISOString().split("T")[0],
+  );
+  const [toDate, setToDate] = useState(
+    () => new Date().toISOString().split("T")[0],
+  );
+  const [ledgerData, setLedgerData] = useState([]);
+  const [openingBalance, setOpeningBalance] = useState(0);
+  const [openingLabel, setOpeningLabel] = useState("");
+  const [openingCredit, setOpeningCredit] = useState(0);
+  const [openingDebit, setOpeningDebit] = useState(0);
+  const [totalCredit, setTotalCredit] = useState(0);
+  const [totalDebit, setTotalDebit] = useState(0);
+  const [netClosing, setNetClosing] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [fetched, setFetched] = useState(false);
+  const [alertModal, setAlertModal] = useState({
+    isOpen: false,
+    type: "error",
+    title: "",
+    message: "",
+  });
+
+  const showAlert = ({ type, title, message }) =>
+    setAlertModal({ isOpen: true, type, title, message });
+  const closeAlert = () =>
+    setAlertModal((prev) => ({ ...prev, isOpen: false }));
+
+  // ── Theme tokens ───────────────────────────────────────────────
+  const p = {
+    pageBg: isLight
+      ? "linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%)"
+      : "linear-gradient(to bottom, #0b1116, #0f1419, #0b1116)",
+    headerText: isLight ? "text-slate-900" : "text-white",
+    headerSubText: isLight ? "text-slate-500" : "text-slate-400",
+    cardBg: isLight ? "#ffffff" : "#0f1419",
+    cardBorder: isLight ? "1px solid #e2e8f0" : "1px solid #1e2d3d",
+    tableHeaderBg: isLight ? "#f1f5f9" : "#0d1218",
+    tableHeaderText: isLight ? "text-slate-700" : "text-slate-300",
+    tableRowEven: isLight ? "bg-white" : "bg-[#0f1419]",
+    tableRowOdd: isLight ? "bg-slate-50" : "bg-[#111820]",
+    tableRowHover: isLight ? "hover:bg-emerald-50" : "hover:bg-[#161b22]",
+    borderDivider: isLight ? "border-slate-200" : "border-slate-800",
+    inputBg: isLight
+      ? "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
+      : "bg-[#0a0f14] border-slate-700 text-white placeholder-slate-500",
+    textMuted: isLight ? "text-slate-500" : "text-slate-400",
+    textPrimary: isLight ? "text-slate-900" : "text-white",
+    textSecondary: isLight ? "text-slate-600" : "text-slate-300",
+    filterBar: isLight
+      ? "bg-white border-slate-200"
+      : "bg-[#0f1419] border-slate-800",
+    paginationBg: isLight ? "rgba(248,250,252,0.8)" : "rgba(13,18,24,0.8)",
+    openingRow: isLight ? "bg-amber-50" : "bg-amber-900/10",
+    totalRow: isLight ? "bg-slate-100" : "bg-[#0d1218]",
+  };
+
+  useEffect(() => {
+    fetchAccounts();
+  }, []);
+
+  const fetchAccounts = async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/accounts.php?action=get`);
+      if (res.data.status === "success") setAccounts(res.data.data || []);
+    } catch (err) {
+      console.error("Error fetching accounts:", err.message);
+    }
+  };
+
+  const fetchLedger = async () => {
+    if (!fromDate || !toDate) {
+      showAlert({
+        type: "error",
+        title: "Missing Dates",
+        message: "Please select both From and To dates.",
+      });
+      return;
+    }
+    try {
+      setLoading(true);
+      setFetched(false);
+
+      const url =
+        `${API_BASE}/payments_receipts.php` +
+        `?key=pharmacy_key&pswd=phar@123&transac=get_accountledger` +
+        `&from=${fromDate}&to=${toDate}` +
+        (selectedAccount ? `&account_id=${selectedAccount}` : "");
+
+      const res = await axios.get(url);
+
+      if (res.data.status === "success") {
+        const d = res.data;
+        setLedgerData(d.data || []);
+        setOpeningBalance(parseFloat(d.opening_balance || 0));
+        setOpeningLabel(d.opening_label || "");
+        setOpeningCredit(parseFloat(d.opening_credit || 0));
+        setOpeningDebit(parseFloat(d.opening_debit || 0));
+        setTotalCredit(parseFloat(d.total_credit || 0));
+        setTotalDebit(parseFloat(d.total_debit || 0));
+        setNetClosing(parseFloat(d.net_closing || 0));
+        setFetched(true);
+      } else {
+        showAlert({
+          type: "error",
+          title: "Fetch Failed",
+          message: res.data.message || "Failed to fetch ledger.",
+        });
+        setLedgerData([]);
+      }
+    } catch (err) {
+      showAlert({
+        type: "error",
+        title: "Error",
+        message: "Error fetching ledger: " + err.message,
+      });
+      setLedgerData([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const selectedAccountName =
+    accounts.find((a) => String(a.id) === String(selectedAccount))
+      ?.account_name || "All Accounts";
+
+  const balanceColor = (val) => {
+    const n = parseFloat(val || 0);
+    if (n > 0) return "#10b981";
+    if (n < 0) return "#ef4444";
+    return isLight ? "#64748b" : "#94a3b8";
+  };
+
+  // ── Exports ────────────────────────────────────────────────────
+  const buildRows = () => [
+    ["S.No", "Date", "Narration", "Invoice No", "Credit", "Debit", "Closing"],
+    [
+      "",
+      "",
+      openingLabel || "Opening Balance",
+      "",
+      parseFloat(openingCredit).toFixed(2),
+      parseFloat(openingDebit).toFixed(2),
+      parseFloat(openingBalance).toFixed(2),
+    ],
+    ...ledgerData.map((row, i) => [
+      i + 1,
+      row.invoice_date || "-",
+      row.narration || "-",
+      row.invoice_no || "-",
+      parseFloat(row.credit || 0).toFixed(2),
+      parseFloat(row.debit || 0).toFixed(2),
+      parseFloat(row.closing || 0).toFixed(2),
+    ]),
+    [
+      "",
+      "",
+      "Net Balance",
+      "",
+      parseFloat(totalCredit).toFixed(2),
+      parseFloat(totalDebit).toFixed(2),
+      parseFloat(netClosing).toFixed(2),
+    ],
+  ];
+
+  const exportCSV = () => {
+    if (!fetched) {
+      showAlert({
+        type: "error",
+        title: "No Data",
+        message: "Fetch data first.",
+      });
+      return;
+    }
+    const csv = buildRows()
+      .map((r) => r.map((c) => `"${c}"`).join(","))
+      .join("\n");
+    const a = document.createElement("a");
+    a.href = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
+    a.download = `ledger_${fromDate}_to_${toDate}.csv`;
+    a.click();
+  };
+
+  const exportExcel = () => {
+    if (!fetched) {
+      showAlert({
+        type: "error",
+        title: "No Data",
+        message: "Fetch data first.",
+      });
+      return;
+    }
+    const rows = buildRows();
+    let html = `<html xmlns:o='urn:schemas-microsoft-com:office:office'><head><meta charset='utf-8'/></head><body><table border="1">`;
+    html += `<thead><tr>${rows[0].map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>`;
+    rows.slice(1).forEach((r) => {
+      html += `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`;
+    });
+    html += "</tbody></table></body></html>";
+    const a = document.createElement("a");
+    a.href =
+      "data:application/vnd.ms-excel;charset=utf-8," + encodeURIComponent(html);
+    a.download = `ledger_${fromDate}_to_${toDate}.xls`;
+    a.click();
+  };
+
+  const exportPDF = () => {
+    if (!fetched) {
+      showAlert({
+        type: "error",
+        title: "No Data",
+        message: "Fetch data first.",
+      });
+      return;
+    }
+    const win = window.open("", "_blank");
+    win.document.write(`<!DOCTYPE html><html><head><title>Account Ledger</title>
+      <style>
+        body{font-family:Arial,sans-serif;font-size:11px;color:#000;margin:10mm}
+        h3{text-align:center;color:#059669;margin-bottom:8px}
+        table{width:100%;border-collapse:collapse}
+        th{background:#059669;color:#fff;padding:6px 8px;border:1px solid #ccc;text-align:left}
+        td{padding:5px 8px;border:1px solid #ccc}
+        tr:nth-child(even) td{background:#f5f5f5}
+        .total td{font-weight:bold;background:#d1fae5}
+        .opening td{font-weight:bold;background:#fef9c3}
+        .right{text-align:right}
+      </style></head><body>
+      <h3>ACCOUNT LEDGER — ${selectedAccountName.toUpperCase()} | ${fromDate} TO ${toDate}</h3>
+      <table><thead><tr>
+        <th>S.No</th><th>Date</th><th>Narration</th><th>Invoice No</th>
+        <th class="right">Credit</th><th class="right">Debit</th><th class="right">Closing</th>
+      </tr></thead><tbody>
+      <tr class="opening"><td colspan="2"></td><td>${openingLabel || "Opening Balance"}</td><td></td>
+        <td class="right">${parseFloat(openingCredit).toFixed(2)}</td>
+        <td class="right">${parseFloat(openingDebit).toFixed(2)}</td>
+        <td class="right">${parseFloat(openingBalance).toFixed(2)}</td></tr>
+      ${ledgerData
+        .map(
+          (row, i) => `<tr>
+        <td>${i + 1}</td><td>${row.invoice_date || "-"}</td>
+        <td>${row.narration || "-"}</td><td>${row.invoice_no || "-"}</td>
+        <td class="right">${parseFloat(row.credit || 0) > 0 ? fmtNum(row.credit) : ""}</td>
+        <td class="right">${parseFloat(row.debit || 0) > 0 ? fmtNum(row.debit) : ""}</td>
+        <td class="right">${fmtNum(row.closing)}</td></tr>`,
+        )
+        .join("")}
+      <tr class="total"><td colspan="3" style="text-align:right">Net Balance :</td><td></td>
+        <td class="right">₹${fmtNum(totalCredit)}</td>
+        <td class="right">₹${fmtNum(totalDebit)}</td>
+        <td class="right">₹${fmtNum(netClosing)}</td></tr>
+      </tbody></table></body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+    win.close();
+  };
+
+  const handlePrint = () => window.print();
+
+  return (
+    <div
+      className="min-h-screen p-3 sm:p-6 transition-colors duration-300"
+      style={{ background: p.pageBg }}
+    >
+      <style>{`
+        @media print {
+          @page { size: A4 landscape; margin: 10mm; }
+          body { background: white !important; color: #000 !important; }
+          .no-print { display: none !important; }
+        }
+      `}</style>
+
+      <AlertModal
+        isOpen={alertModal.isOpen}
+        type={alertModal.type}
+        title={alertModal.title}
+        message={alertModal.message}
+        onClose={closeAlert}
+        theme={theme}
+      />
+
+      {/* ── PAGE HEADER ── */}
+      <div className="mb-5 no-print">
+        <div className="flex items-center gap-3 mb-1">
+          <div
+            className="p-2.5 rounded-lg"
+            style={{ background: `${TAB_COLOR}22` }}
+          >
+            <FiBookOpen className="text-xl" style={{ color: TAB_COLOR }} />
+          </div>
+          <div>
+            <h1 className={`text-2xl sm:text-3xl font-bold ${p.headerText}`}>
+              Account Ledger
+            </h1>
+            <p className={`text-xs sm:text-sm ${p.headerSubText}`}>
+              View account-wise transactions by date range
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* ── FILTER BAR ── */}
+      <div
+        className={`border rounded-lg p-3 mb-4 flex flex-wrap gap-3 items-end no-print ${p.filterBar}`}
+      >
+        {/* From Date */}
+        <div className="flex flex-col gap-1 min-w-[140px]">
+          <label
+            className={`text-[10px] font-semibold uppercase tracking-wide flex items-center gap-1 ${p.textMuted}`}
+          >
+            <FiCalendar size={10} style={{ color: TAB_COLOR }} /> From
+          </label>
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            className={`border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 transition ${p.inputBg}`}
+            style={{
+              colorScheme: isLight ? "light" : "dark",
+              focusRingColor: TAB_COLOR,
+            }}
+          />
+        </div>
+
+        {/* To Date */}
+        <div className="flex flex-col gap-1 min-w-[140px]">
+          <label
+            className={`text-[10px] font-semibold uppercase tracking-wide flex items-center gap-1 ${p.textMuted}`}
+          >
+            <FiCalendar size={10} style={{ color: TAB_COLOR }} /> To
+          </label>
+          <input
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            className={`border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 transition ${p.inputBg}`}
+            style={{ colorScheme: isLight ? "light" : "dark" }}
+          />
+        </div>
+
+        {/* Account Select */}
+        <div className="flex flex-col gap-1 flex-1 min-w-[180px]">
+          <label
+            className={`text-[10px] font-semibold uppercase tracking-wide flex items-center gap-1 ${p.textMuted}`}
+          >
+            <FiUser size={10} style={{ color: TAB_COLOR }} /> Account
+          </label>
+          <select
+            value={selectedAccount}
+            onChange={(e) => setSelectedAccount(e.target.value)}
+            className={`border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 transition ${p.inputBg}`}
+            style={{ colorScheme: isLight ? "light" : "dark" }}
+          >
+            <option value="">All Accounts</option>
+            {accounts.map((acc) => (
+              <option key={acc.id} value={acc.id}>
+                {acc.account_name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Fetch Button */}
+        <button
+          onClick={fetchLedger}
+          disabled={loading}
+          className="flex items-center gap-1.5 px-5 py-2 rounded-lg text-sm font-semibold text-white transition disabled:opacity-50"
+          style={{ background: TAB_COLOR }}
+        >
+          <FiSearch size={14} />
+          {loading ? "Loading…" : "Fetch Data"}
+        </button>
+
+        {/* Export buttons — only when data is fetched */}
+        {fetched && (
+          <div className="flex gap-2 flex-wrap">
+            <button
+              onClick={exportCSV}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-transparent text-xs font-semibold transition hover:border-green-500/30"
+              style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}
+            >
+              <FaFileCsv size={12} /> CSV
+            </button>
+            <button
+              onClick={exportExcel}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-transparent text-xs font-semibold transition hover:border-emerald-500/30"
+              style={{ background: "rgba(16,185,129,0.1)", color: "#10b981" }}
+            >
+              <FaFileExcel size={12} /> Excel
+            </button>
+            <button
+              onClick={exportPDF}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-transparent text-xs font-semibold transition hover:border-red-500/30"
+              style={{ background: "rgba(239,68,68,0.1)", color: "#ef4444" }}
+            >
+              <FaFilePdf size={12} /> PDF
+            </button>
+            <button
+              onClick={handlePrint}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-transparent text-xs font-semibold transition hover:border-slate-500/30"
+              style={{
+                background: isLight
+                  ? "rgba(100,116,139,0.1)"
+                  : "rgba(148,163,184,0.1)",
+                color: isLight ? "#475569" : "#94a3b8",
+              }}
+            >
+              <FaPrint size={12} /> Print
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* ── SUMMARY CARDS — shown after fetch ── */}
+      {fetched && !loading && (
+        <div className="grid grid-cols-3 gap-3 mb-4 no-print">
+          {[
+            { label: "Total Credit", value: totalCredit, color: "#10b981" },
+            { label: "Total Debit", value: totalDebit, color: "#ef4444" },
+            {
+              label: "Net Closing",
+              value: netClosing,
+              color: balanceColor(netClosing),
+            },
+          ].map(({ label, value, color }) => (
+            <div
+              key={label}
+              className="rounded-xl px-4 py-3 border"
+              style={{ background: p.cardBg, border: p.cardBorder }}
+            >
+              <p
+                className={`text-[10px] uppercase font-semibold tracking-wider mb-1 ${p.textMuted}`}
+              >
+                {label}
+              </p>
+              <p className="text-lg font-bold" style={{ color }}>
+                ₹{fmtNum(value)}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ── LOADING ── */}
+      {loading && (
+        <div className="flex justify-center py-16 no-print">
+          <div
+            className="animate-spin rounded-full h-8 w-8 border-b-2"
+            style={{ borderColor: TAB_COLOR }}
+          />
+        </div>
+      )}
+
+      {/* ── EMPTY STATE ── */}
+      {!loading && !fetched && (
+        <div
+          className="rounded-xl flex flex-col items-center justify-center py-16 no-print"
+          style={{ background: p.cardBg, border: p.cardBorder }}
+        >
+          <FiBookOpen size={32} style={{ color: TAB_COLOR, opacity: 0.4 }} />
+          <p className={`mt-3 text-sm ${p.textMuted}`}>
+            Select a date range and click Fetch Data
+          </p>
+        </div>
+      )}
+
+      {/* ── LEDGER TABLE ── */}
+      {!loading && fetched && (
+        <>
+          {/* Print title */}
+          <div
+            className="hidden print:block text-center mb-3 text-sm font-semibold"
+            style={{ color: "#059669" }}
+          >
+            ACCOUNT LEDGER — {selectedAccountName.toUpperCase()} | {fromDate} TO{" "}
+            {toDate}
+          </div>
+
+          {/* Period label */}
+          <div className={`mb-2 text-xs font-semibold no-print ${p.textMuted}`}>
+            <span style={{ color: TAB_COLOR }}>{selectedAccountName}</span> ·{" "}
+            {fromDate} to {toDate} · {ledgerData.length} transaction
+            {ledgerData.length !== 1 ? "s" : ""}
+          </div>
+
+          <div
+            className="rounded-xl overflow-hidden flex flex-col"
+            style={{ background: p.cardBg, border: p.cardBorder }}
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm" style={{ minWidth: 750 }}>
+                {/* HEAD */}
+                <thead
+                  style={{ background: p.tableHeaderBg }}
+                  className={`${p.tableHeaderText} uppercase text-xs font-semibold sticky top-0 z-10`}
+                >
+                  <tr>
+                    {[
+                      "S.No",
+                      "Date",
+                      "Narration",
+                      "Invoice No",
+                      "Credit",
+                      "Debit",
+                      "Closing",
+                    ].map((h, i) => (
+                      <th
+                        key={h}
+                        className={`py-3 px-3 border-b ${p.borderDivider} ${i >= 4 ? "text-right" : "text-left"} ${i === 0 ? "w-12" : ""}`}
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {/* Opening Balance Row */}
+                  <tr className={`border-b ${p.borderDivider} ${p.openingRow}`}>
+                    <td
+                      className={`py-3 px-3 text-xs ${p.textMuted}`}
+                      colSpan={2}
+                    ></td>
+                    <td
+                      className={`py-3 px-3 text-xs font-semibold`}
+                      style={{ color: "#d97706" }}
+                    >
+                      {openingLabel || "Opening Balance"}
+                    </td>
+                    <td className={`py-3 px-3 text-xs ${p.textMuted}`}></td>
+                    <td
+                      className="py-3 px-3 text-xs text-right font-medium"
+                      style={{ color: "#10b981" }}
+                    >
+                      {openingCredit > 0 ? fmtNum(openingCredit) : "—"}
+                    </td>
+                    <td
+                      className="py-3 px-3 text-xs text-right font-medium"
+                      style={{ color: "#ef4444" }}
+                    >
+                      {openingDebit > 0 ? fmtNum(openingDebit) : "—"}
+                    </td>
+                    <td
+                      className="py-3 px-3 text-xs text-right font-bold"
+                      style={{ color: balanceColor(openingBalance) }}
+                    >
+                      ₹{fmtNum(openingBalance)}
+                    </td>
+                  </tr>
+
+                  {/* Transaction Rows */}
+                  {ledgerData.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className={`text-center py-12 text-sm ${p.textMuted}`}
+                      >
+                        No transactions in this date range
+                      </td>
+                    </tr>
+                  ) : (
+                    ledgerData.map((row, idx) => {
+                      const credit = parseFloat(row.credit || 0);
+                      const debit = parseFloat(row.debit || 0);
+                      const closing = parseFloat(row.closing || 0);
+                      const isEven = idx % 2 === 0;
+                      return (
+                        <tr
+                          key={idx}
+                          className={`border-b ${p.borderDivider} ${p.tableRowHover} transition-colors ${isEven ? p.tableRowEven : p.tableRowOdd}`}
+                        >
+                          <td className={`py-2.5 px-3 text-xs ${p.textMuted}`}>
+                            {idx + 1}
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 text-xs ${p.textSecondary} whitespace-nowrap`}
+                          >
+                            {row.invoice_date || "—"}
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 text-xs font-medium ${p.textPrimary}`}
+                          >
+                            {row.narration || "—"}
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 text-xs ${p.textSecondary}`}
+                          >
+                            {row.invoice_no || "—"}
+                          </td>
+                          <td className="py-2.5 px-3 text-xs text-right font-medium">
+                            {credit > 0 ? (
+                              <span style={{ color: "#10b981" }}>
+                                {fmtNum(credit)}
+                              </span>
+                            ) : (
+                              <span className={p.textMuted}>—</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-xs text-right font-medium">
+                            {debit > 0 ? (
+                              <span style={{ color: "#ef4444" }}>
+                                {fmtNum(debit)}
+                              </span>
+                            ) : (
+                              <span className={p.textMuted}>—</span>
+                            )}
+                          </td>
+                          <td
+                            className="py-2.5 px-3 text-xs text-right font-bold"
+                            style={{ color: balanceColor(closing) }}
+                          >
+                            ₹{fmtNum(closing)}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+
+                {/* TOTALS FOOTER */}
+                <tfoot>
+                  <tr
+                    className={`border-t-2 ${p.borderDivider} font-bold text-xs ${p.totalRow}`}
+                  >
+                    <td
+                      colSpan={4}
+                      className={`py-3 px-3 text-right ${p.textMuted}`}
+                    >
+                      Net Balance :
+                    </td>
+                    <td
+                      className="py-3 px-3 text-right"
+                      style={{ color: "#10b981" }}
+                    >
+                      ₹{fmtNum(totalCredit)}
+                    </td>
+                    <td
+                      className="py-3 px-3 text-right"
+                      style={{ color: "#ef4444" }}
+                    >
+                      ₹{fmtNum(totalDebit)}
+                    </td>
+                    <td
+                      className="py-3 px-3 text-right font-bold"
+                      style={{ color: balanceColor(netClosing) }}
+                    >
+                      ₹{fmtNum(netClosing)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
